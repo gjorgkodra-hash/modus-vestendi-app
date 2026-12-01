@@ -1697,7 +1697,7 @@ function editCustomer(id){
 }
 async function viewCustomer(main, id){
   const [c, ms, ad, msg, os, rq, rs] = await Promise.all([
-    sb.from('customers').select('*').eq('id', id).single(),
+    sb.from('customers').select('*').eq('id', id).maybeSingle(),
     sb.from('customer_measurements').select('*').eq('customer_id', id).order('taken_on', {ascending:false}),
     sb.from('addresses').select('*').eq('customer_id', id).order('is_default', {ascending:false}),
     sb.from('messages').select('*').eq('customer_id', id).order('sent_at', {ascending:false}).limit(50),
@@ -1706,6 +1706,7 @@ async function viewCustomer(main, id){
     sb.from('reservations').select('*,variants(size,color,models(name,brand_id))').eq('customer_id', id).eq('active', true)
   ]);
   const cu = check(c); window._customer = cu;
+  if (!cu){ location.replace('#/clienti'); return; } // card deleted or merged
   const meas = check(ms)[0]; window._meas = meas;
   const orders = check(os).filter(o => o.status !== 'annullato');
   const spent = orders.reduce((a, o) => a + o.order_lines.reduce((b, l) => b + l.qty * l.unit_price, 0), 0);
@@ -2539,7 +2540,7 @@ async function deleteCustomer(id){
   if (!confirmBox(t('cust_del_q'))) return;
   const {error} = await sb.rpc('staff_delete_customer', {p_customer: id});
   if (error){ const k = ['cust_has_orders','cust_has_points','cust_has_account','cust_has_invites'].find(x => error.message.includes(x)); toast(k ? t(k) : error.message, true); return; }
-  toast(t('cust_deleted')); location.hash = '#/clienti';
+  toast(t('cust_deleted')); location.replace('#/clienti');
 }
 async function fdCard(id){
   const {data: F, error} = await sb.rpc('staff_loyalty', {p_customer: id}); if (error) return;
