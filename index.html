@@ -210,7 +210,7 @@ const T = {
   ord_date:['Data dell\'ordine','Order date','Data e porosisë'], ord_date_hint:['Se l\'ordine è stato fatto prima e lo registri ora, metti la data vera: conta per report, margini e punti.','If the order was placed earlier, set the real date: it counts for reports, margins and points.','Vendos datën e vërtetë.'],
   fd_t:['Fidelity','Fidelity','Fidelity'], fd_pts:['punti','points','pikë'], fd_next:['mancano {n} punti per il buono','{n} points to the voucher','mungojnë {n} pikë'], fd_redeem:['Crea buono','Create voucher','Krijo kupon'],
   fd_adjust:['Aggiungi / togli punti','Add / remove points','Shto / hiq pikë'], fd_adj_q:['Punti da aggiungere (negativo per togliere)','Points to add (negative to remove)','Pikë'], fd_adj_note:['Motivo','Reason','Arsyeja'],
-  fd_codes:['Buoni','Vouchers','Kuponë'], fd_used:['usato','used','përdorur'], fd_until:['fino al','until','deri më'], fd_hist:['Movimenti','History','Lëvizjet'], fd_redeem_q:['Creare un buono da','Create a voucher of','Krijo kupon'], fd_created:['Buono creato','Voucher created','Kuponi u krijua'],
+  fd_codes:['Buoni','Vouchers','Kuponë'], fd_used:['usato','used','përdorur'], fd_until:['fino al','until','deri më'], fd_hist:['Movimenti','History','Lëvizjet'], fd_redeem_q:['Il saldo punti torna a zero. Creare un buono da','The points balance goes back to zero. Create a voucher of','Pikët zerohen. Krijo kupon'], fd_created:['Buono creato','Voucher created','Kuponi u krijua'],
   rf_t:['Inviti','Invites','Ftesat'], rf_by:['Invitata da','Invited by','E ftuar nga'], rf_set:['Segna chi l\'ha invitata','Set who invited her','Kush e ftoi'], rf_none:['nessuno','none','askush'], rf_code:['Codice invito','Invite code','Kodi i ftesës'],
   rf_inv:['Ha invitato','Has invited','Ka ftuar'], rf_done:['+punti dati','points given','pikët u dhanë'], rf_wait:['in attesa del primo ordine consegnato','waiting for first delivered order','në pritje'], rf_pick:['Cliente che l\'ha invitata','Customer who invited her','Klientja që e ftoi'],
   rf_hint:['Solo per clienti nuove (senza ordini consegnati). Quando il suo primo ordine viene consegnato, chi l\'ha invitata riceve i punti e un\'email.','New customers only (no delivered orders). When her first order is delivered, the inviter gets the points and an email.','Vetëm për klientet e reja.'],
@@ -2553,7 +2553,7 @@ async function refSet(id){
       if (error){ const k = ['ref_not_new','ref_done','ref_self','ref_loop'].find(x => error.message.includes(x)); toast(k && T['e_' + k] ? t('e_' + k) : error.message, true); throw new Error('x'); } fdCard(id); }});
 }
 async function fdRedeemStaff(id, points, amount){
-  if (!confirmBox(`${t('fd_redeem_q')} ${eur(amount)} (−${points} ${t('fd_pts')})?`)) return;
+  if (!confirmBox(`${t('fd_redeem_q')} ${eur(amount)}?`)) return;
   const {data, error} = await sb.rpc('staff_loyalty_redeem', {p_customer: id, p_points: points}); if (error) return toast(error.message, true);
   toast(`🎁 ${t('fd_created')}: ${data.code}`); fdCard(id);
 }
