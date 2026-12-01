@@ -211,6 +211,11 @@ const T = {
   fd_t:['Fidelity','Fidelity','Fidelity'], fd_pts:['punti','points','pikë'], fd_next:['mancano {n} punti per il buono','{n} points to the voucher','mungojnë {n} pikë'], fd_redeem:['Crea buono','Create voucher','Krijo kupon'],
   fd_adjust:['Aggiungi / togli punti','Add / remove points','Shto / hiq pikë'], fd_adj_q:['Punti da aggiungere (negativo per togliere)','Points to add (negative to remove)','Pikë'], fd_adj_note:['Motivo','Reason','Arsyeja'],
   fd_codes:['Buoni','Vouchers','Kuponë'], fd_used:['usato','used','përdorur'], fd_until:['fino al','until','deri më'], fd_hist:['Movimenti','History','Lëvizjet'], fd_redeem_q:['Creare un buono da','Create a voucher of','Krijo kupon'], fd_created:['Buono creato','Voucher created','Kuponi u krijua'],
+  rf_t:['Inviti','Invites','Ftesat'], rf_by:['Invitata da','Invited by','E ftuar nga'], rf_set:['Segna chi l\'ha invitata','Set who invited her','Kush e ftoi'], rf_none:['nessuno','none','askush'], rf_code:['Codice invito','Invite code','Kodi i ftesës'],
+  rf_inv:['Ha invitato','Has invited','Ka ftuar'], rf_done:['+punti dati','points given','pikët u dhanë'], rf_wait:['in attesa del primo ordine consegnato','waiting for first delivered order','në pritje'], rf_pick:['Cliente che l\'ha invitata','Customer who invited her','Klientja që e ftoi'],
+  rf_hint:['Solo per clienti nuove (senza ordini consegnati). Quando il suo primo ordine viene consegnato, chi l\'ha invitata riceve i punti e un\'email.','New customers only (no delivered orders). When her first order is delivered, the inviter gets the points and an email.','Vetëm për klientet e reja.'],
+  e_ref_not_new:['Questa cliente ha già ordini consegnati: l\'invito vale solo per clienti nuove','This customer already has delivered orders','Klientja ka porosi të dorëzuara'], e_ref_done:['I punti dell\'invito sono già stati dati','Invite points already given','Pikët janë dhënë'],
+  fd_k_invito:['Invito','Invite','Ftesë'],
   fd_k_ordine:['Ordine','Order','Porosi'], fd_k_storno:['Reso/annullo','Return/cancel','Kthim'], fd_k_bonus:['Bonus','Bonus','Bonus'], fd_k_manuale:['Correzione','Correction','Korrigjim'], fd_k_riscatto:['Buono','Voucher','Kupon'], fd_k_rimborso:['Riaccredito','Refund','Rikthim'], fd_k_scadenza:['Scaduti','Expired','Skaduan'],
   oc_fid:['buono Fidelity','Fidelity voucher','kupon Fidelity'],
   pr_btn:['Proponi alternative','Suggest alternatives','Propozo alternativa'], pr_title:['Proposta di alternative','Alternatives proposal','Propozim alternativash'],
@@ -2536,7 +2541,16 @@ async function fdCard(id){
     ${next ? `<p class="small muted" style="margin:0 0 8px">${t('fd_next').replace('{n}', next.points - F.balance)} ${eur(next.amount)}</p>` : ''}
     <div class="row" style="gap:6px">${rw.map(r => `<button class="small ${F.balance >= r.points ? 'primary' : ''}" ${F.balance >= r.points ? '' : 'disabled'} onclick="fdRedeemStaff(${id}, ${r.points}, ${r.amount})">${t('fd_redeem')} ${eur(r.amount)} · ${r.points}</button>`).join('')}</div>
     ${(F.codes || []).length ? `<h4 style="margin:12px 0 4px">${t('fd_codes')}</h4>${F.codes.map(c => `<div class="small">${c.used_at ? '<s>' : '<b>'}${esc(c.code)}${c.used_at ? '</s>' : '</b>'} · ${eur(c.amount)} · ${c.used_at ? t('fd_used') + ' ' + fdate(c.used_at) : t('fd_until') + ' ' + fdate(c.expires_at)}</div>`).join('')}` : ''}
+    <div class="small" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)">💌 <b>${t('rf_t')}</b>${F.ref_code ? ` · ${t('rf_code')}: <b>${esc(F.ref_code)}</b>` : ''}<br>
+      ${t('rf_by')}: ${F.referred_by ? `<a href="#/cliente/${F.referred_by.id}">${esc(F.referred_by.name)}</a>` : `<span class="muted">${t('rf_none')}</span>`} <button class="link small" onclick="refSet(${id})">✎ ${t('rf_set')}</button>
+      ${(F.invited || []).length ? `<br>${t('rf_inv')}: ${F.invited.map(x => `<a href="#/cliente/${x.id}">${esc(x.name)}</a> <span class="muted">(${x.rewarded ? '✓ ' + t('rf_done') : t('rf_wait')})</span>`).join(', ')}` : ''}</div>
     ${(F.history || []).length ? `<details style="margin-top:10px"><summary class="small">${t('fd_hist')} (${F.history.length})</summary>${F.history.map(h => `<div class="row spread small" style="padding:4px 0;border-top:1px solid var(--line);flex-wrap:nowrap"><span>${t('fd_k_' + h.kind)}${h.note ? ' · ' + esc(h.note) : ''} <span class="muted">${fdate(h.at)}</span></span><b style="color:${h.points > 0 ? 'var(--good)' : 'var(--bad)'}">${h.points > 0 ? '+' : ''}${h.points}</b></div>`).join('')}</details>` : ''}</div>`;
+}
+async function refSet(id){
+  const cs = (await loadCustomersLite()).filter(c => c.id !== id);
+  form({title: t('rf_set'), fields: [{name: 'ref', label: t('rf_pick'), type: 'select', options: cs.map(c => [c.id, `${c.full_name}${c.instagram ? ' · @' + c.instagram : ''}`]), hint: t('rf_hint')}],
+    onSubmit: async v => { const {error} = await sb.rpc('staff_set_referrer', {p_customer: id, p_referrer: v.ref ? Number(v.ref) : null});
+      if (error){ const k = ['ref_not_new','ref_done','ref_self','ref_loop'].find(x => error.message.includes(x)); toast(k && T['e_' + k] ? t('e_' + k) : error.message, true); throw new Error('x'); } fdCard(id); }});
 }
 async function fdRedeemStaff(id, points, amount){
   if (!confirmBox(`${t('fd_redeem_q')} ${eur(amount)} (−${points} ${t('fd_pts')})?`)) return;
