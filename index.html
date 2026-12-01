@@ -205,6 +205,8 @@ const T = {
   rs_pill:['Taglia','Size','Masa'], rs_back:['Tornata disponibile','Back in stock','U kthye'], rs_title:['Taglia richiesta tornata disponibile','Requested size is back','Masa e kërkuar u kthye'],
   rs_asked_by:['Richiesta da','Requested by','Kërkuar nga'], rs_back_on:['tornata il','back on','u kthye më'], rs_emailed:['email automatica inviata','automatic email sent','email automatik u dërgua'],
   rs_no_email:['ha lasciato solo il telefono: contattala tu','left only a phone number: contact them','la vetëm telefonin: kontaktojeni ju'], rs_msg_hint:['Messaggio pronto (si apre già scritto su WhatsApp/email):','Ready message (opens pre-filled in WhatsApp/email):','Mesazh i gatshëm (hapet i shkruar në WhatsApp/email):'],
+  sell_now:['Vendi subito a una cliente','Sell to a customer now','Shite tani te një kliente'], sell_now_hint:['Hai comprato questo pezzo per una cliente? Crea subito il suo ordine (puoi mettere la data vera).','Bought this piece for a customer? Create her order now (you can set the real date).','E ble për një kliente? Krijo porosinë.'],
+  sell_now_arrived:['Il pezzo è già arrivato o è già stato consegnato alla cliente?\n\nOK = sì, lo carico subito in magazzino così puoi confermare l\'ordine.\nAnnulla = no, ancora in viaggio: potrai solo prenotarlo.','Has the piece already arrived or been delivered?\n\nOK = yes, add it to stock now so you can confirm the order.\nCancel = still on the way: you can only reserve it.','A ka mbërritur?'],
   ord_date:['Data dell\'ordine','Order date','Data e porosisë'], ord_date_hint:['Se l\'ordine è stato fatto prima e lo registri ora, metti la data vera: conta per report, margini e punti.','If the order was placed earlier, set the real date: it counts for reports, margins and points.','Vendos datën e vërtetë.'],
   fd_t:['Fidelity','Fidelity','Fidelity'], fd_pts:['punti','points','pikë'], fd_next:['mancano {n} punti per il buono','{n} points to the voucher','mungojnë {n} pikë'], fd_redeem:['Crea buono','Create voucher','Krijo kupon'],
   fd_adjust:['Aggiungi / togli punti','Add / remove points','Shto / hiq pikë'], fd_adj_q:['Punti da aggiungere (negativo per togliere)','Points to add (negative to remove)','Pikë'], fd_adj_note:['Motivo','Reason','Arsyeja'],
@@ -1453,6 +1455,24 @@ async function soldWithoutCost(){
   const costed = new Set((vc.data || []).filter(x => x.purchase_price != null).map(x => x.variant_id));
   return new Set((ol.data || []).map(x => x.variant_id).filter(id => !costed.has(id)));
 }
+// ---- after adding pieces to a purchase: sell one straight away to a customer (order registered late) ----
+async function sellNowOffer(pid, added, received){
+  const vs = check(await sb.from('variants').select('id,size,color,models(name,brand_id)').in('id', added.map(a => a.variant)));
+  const lab = id => { const x = vs.find(v => v.id === id); return x ? `${brandName(x.models?.brand_id)} ${x.models?.name || ''} · ${[x.size, x.color].filter(Boolean).join(' ')}` : '#' + id; };
+  const bg = modal(`<h3 style="margin-top:0">🛍 ${t('sell_now')}</h3><p class="small muted">${t('sell_now_hint')}</p>
+    <div style="display:grid;gap:6px">${added.map((a, i) => `<button data-sn="${i}" style="text-align:left">${esc(lab(a.variant))}</button>`).join('')}</div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button onclick="this.closest('.modal-bg').remove()">${t('cancel')}</button></div>`);
+  bg.querySelectorAll('[data-sn]').forEach(b => b.onclick = async () => {
+    const a = added[Number(b.dataset.sn)]; bg.remove();
+    if (!received && confirm(t('sell_now_arrived'))){
+      // load just this piece now; the line is taken out of the purchase's later "Ricevuto" so it is not loaded twice
+      check(await sb.from('purchase_lines').update({add_to_stock: false}).eq('id', a.line));
+      check(await sb.from('stock_movements').insert({variant_id: a.variant, kind: 'carico', qty: a.qty, reference: 'acquisto #' + pid}));
+      await sb.from('variants').update({status: 'in_magazzino'}).eq('id', a.variant);
+    }
+    openOrderSheet({variantId: a.variant});
+  });
+}
 async function addPurchaseLine(pid){
   const flag = await soldWithoutCost();
   // order lines of the last 120 days (confirmed/shipped/delivered), the ones still without cost first
@@ -1482,8 +1502,10 @@ async function addPurchaseLine(pid){
     {name:'unit_price', label:t('purchase_price') + ' (' + t('per_piece') + ')', type:'number', required:true}
   ], onSubmit: async v => {
     const received = window._purchase?.status === 'ricevuto';
+    const added = [];
     const addLine = async (vid, qty, toStock) => {
-      check(await sb.from('purchase_lines').insert({variant_id: vid, qty, unit_price: v.unit_price, purchase_id: pid, add_to_stock: toStock}));
+      const ln = check(await sb.from('purchase_lines').insert({variant_id: vid, qty, unit_price: v.unit_price, purchase_id: pid, add_to_stock: toStock}).select('id').single());
+      if (toStock) added.push({line: ln.id, variant: Number(vid), qty});
       if (toStock && received){
         check(await sb.from('stock_movements').insert({variant_id: vid, kind:'carico', qty, reference:'acquisto #' + pid}));
         await sb.from('variants').update({status:'in_magazzino'}).eq('id', vid);
@@ -1521,7 +1543,8 @@ async function addPurchaseLine(pid){
         await addLine(nv.id, r.qty, true);
       }
     }
-    route(); }});
+    await route();
+    if (added.length && can.sales()) sellNowOffer(pid, added, received); }});
   const sel = m.querySelector('[name=line_kind]');
   const fieldOf = n => (m.querySelector(`[name=${n}]`) || m.querySelector(`[data-sz="${n}"]`))?.closest('.field');
   const sync = () => { const show = SHOW[sel.value]; ALL.forEach(n => { const el = fieldOf(n); if (el) el.classList.toggle('hide', !show.includes(n)); });
