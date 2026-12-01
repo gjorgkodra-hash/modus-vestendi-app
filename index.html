@@ -205,6 +205,7 @@ const T = {
   rs_pill:['Taglia','Size','Masa'], rs_back:['Tornata disponibile','Back in stock','U kthye'], rs_title:['Taglia richiesta tornata disponibile','Requested size is back','Masa e kërkuar u kthye'],
   rs_asked_by:['Richiesta da','Requested by','Kërkuar nga'], rs_back_on:['tornata il','back on','u kthye më'], rs_emailed:['email automatica inviata','automatic email sent','email automatik u dërgua'],
   rs_no_email:['ha lasciato solo il telefono: contattala tu','left only a phone number: contact them','la vetëm telefonin: kontaktojeni ju'], rs_msg_hint:['Messaggio pronto (si apre già scritto su WhatsApp/email):','Ready message (opens pre-filled in WhatsApp/email):','Mesazh i gatshëm (hapet i shkruar në WhatsApp/email):'],
+  ord_date:['Data dell\'ordine','Order date','Data e porosisë'], ord_date_hint:['Se l\'ordine è stato fatto prima e lo registri ora, metti la data vera: conta per report, margini e punti.','If the order was placed earlier, set the real date: it counts for reports, margins and points.','Vendos datën e vërtetë.'],
   fd_t:['Fidelity','Fidelity','Fidelity'], fd_pts:['punti','points','pikë'], fd_next:['mancano {n} punti per il buono','{n} points to the voucher','mungojnë {n} pikë'], fd_redeem:['Crea buono','Create voucher','Krijo kupon'],
   fd_adjust:['Aggiungi / togli punti','Add / remove points','Shto / hiq pikë'], fd_adj_q:['Punti da aggiungere (negativo per togliere)','Points to add (negative to remove)','Pikë'], fd_adj_note:['Motivo','Reason','Arsyeja'],
   fd_codes:['Buoni','Vouchers','Kuponë'], fd_used:['usato','used','përdorur'], fd_until:['fino al','until','deri më'], fd_hist:['Movimenti','History','Lëvizjet'], fd_redeem_q:['Creare un buono da','Create a voucher of','Krijo kupon'], fd_created:['Buono creato','Voucher created','Kuponi u krijua'],
@@ -1840,6 +1841,7 @@ async function openOrderSheet({modelId, variantId, customerId, mode, color} = {}
     <div class="field"><input id="os_pick" list="os_pl" placeholder="+ ${t('add_product_search')}"><datalist id="os_pl">${pool.map(v => `<option value="${esc(pickLabel(v))}"></option>`).join('')}</datalist></div>
     <div class="grid g2"><div class="field"><label>${t('discount')}</label><div class="row" style="flex-wrap:nowrap"><input id="os_disc" type="number" step="any" min="0" value="0" style="flex:1"><select id="os_dt" style="width:76px"><option value="eur">€</option><option value="pct">%</option></select></div><div id="os_dinfo" class="small muted"></div></div>
     <div class="field"><label>${t('total')}</label><div id="os_tot" style="font-size:22px;font-weight:700;padding-top:4px">—</div></div></div>
+    <div class="field"><label>${t('ord_date')}</label><input id="os_date" type="date" value="${today()}" max="${today()}"><div class="small muted">${t('ord_date_hint')}</div></div>
     <h3 style="margin-top:6px">3 · ${t('payments')}</h3>
     <div class="field"><select id="os_pay"><option value="da_incassare">${t('pay_cod')}</option><option value="incassato">${t('pay_now')}</option></select></div>
     <div class="grid g2"><div class="field"><label>${t('channel')}</label><select id="os_ch">${opts('channel').map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
@@ -1927,7 +1929,8 @@ async function openOrderSheet({modelId, variantId, customerId, mode, color} = {}
       const pay = $m('#os_pay').value;
       const id = check(await sb.rpc('crea_ordine', {p_customer_id: c.id, p_lines: lines.map(l => ({variant_id: l.v.id, qty: Number(l.qty) || 1, unit_price: Number(l.price)})),
         p_mode: md, p_reserved_until: md === 'riservato' ? until : null, p_address_id: addressId, p_discount: discEur(),
-        p_channel: $m('#os_ch').value, p_notes: $m('#os_notes').value || null, p_pay_status: pay, p_pay_method: pay === 'incassato' ? 'contanti' : 'contanti_alla_consegna'}));
+        p_channel: $m('#os_ch').value, p_notes: $m('#os_notes').value || null, p_pay_status: pay, p_pay_method: pay === 'incassato' ? 'contanti' : 'contanti_alla_consegna',
+        p_order_date: $m('#os_date').value && $m('#os_date').value !== today() ? $m('#os_date').value : null}));
       m.remove(); toast(t('saved')); location.hash = '#/ordine/' + id;
     } catch (err){ console.error(err); m.querySelectorAll('button').forEach(x => x.disabled = false); }
   });
@@ -2201,6 +2204,7 @@ async function editOrder(id){
   const od = window._order;
   const ad = check(await sb.from('addresses').select('*').eq('customer_id', od.customer_id));
   form({title:t('edit'), fields:[
+    {name:'order_date', label:t('ord_date'), type:'date', required:true},
     {name:'address_id', label:t('address'), type:'select', options:ad.map(a => [a.id, `${a.line1}, ${a.city || ''}`])},
     {name:'currency', label:t('currency'), type:'select', options:opts('currency'), empty:false},
     {name:'fx_rate', label:t('fx_rate'), type:'number'},
