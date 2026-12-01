@@ -211,6 +211,9 @@ const T = {
   fd_t:['Fidelity','Fidelity','Fidelity'], fd_pts:['punti','points','pikë'], fd_next:['mancano {n} punti per il buono','{n} points to the voucher','mungojnë {n} pikë'], fd_redeem:['Crea buono','Create voucher','Krijo kupon'],
   fd_adjust:['Aggiungi / togli punti','Add / remove points','Shto / hiq pikë'], fd_adj_q:['Punti da aggiungere (negativo per togliere)','Points to add (negative to remove)','Pikë'], fd_adj_note:['Motivo','Reason','Arsyeja'],
   fd_codes:['Buoni','Vouchers','Kuponë'], fd_used:['usato','used','përdorur'], fd_until:['fino al','until','deri më'], fd_hist:['Movimenti','History','Lëvizjet'], fd_redeem_q:['Usa i 1000 punti più vecchi, gli altri restano. Creare un buono da','Uses the 1000 oldest points, the rest stay. Create a voucher of','Përdoren 1000 pikët më të vjetra. Krijo kupon'], fd_created:['Buono creato','Voucher created','Kuponi u krijua'],
+  cust_del:['Elimina cliente','Delete customer','Fshi klientin'], cust_del_q:['Eliminare definitivamente questa scheda cliente? Non si può annullare.','Permanently delete this customer card? This cannot be undone.','Ta fshij përfundimisht?'],
+  cust_has_orders:['Non si può eliminare: la cliente ha ordini. Unisci prima le schede.','Cannot delete: the customer has orders.','Ka porosi.'], cust_has_points:['Non si può eliminare: ci sono punti o buoni Fidelity.','Cannot delete: there are Fidelity points or vouchers.','Ka pikë.'],
+  cust_has_account:['Non si può eliminare: è collegata a un account del sito.','Cannot delete: linked to a website account.','Ka llogari.'], cust_has_invites:['Non si può eliminare: ha invitato altre clienti.','Cannot delete: she has invited other customers.','Ka ftuar.'], cust_deleted:['Cliente eliminata','Customer deleted','U fshi'],
   rf_t:['Inviti','Invites','Ftesat'], rf_by:['Invitata da','Invited by','E ftuar nga'], rf_set:['Segna chi l\'ha invitata','Set who invited her','Kush e ftoi'], rf_none:['nessuno','none','askush'], rf_code:['Codice invito','Invite code','Kodi i ftesës'],
   rf_inv:['Ha invitato','Has invited','Ka ftuar'], rf_done:['+punti dati','points given','pikët u dhanë'], rf_wait:['in attesa del primo ordine consegnato','waiting for first delivered order','në pritje'], rf_pick:['Cliente che l\'ha invitata','Customer who invited her','Klientja që e ftoi'],
   rf_hint:['Solo per clienti nuove (senza ordini consegnati). Quando il suo primo ordine viene consegnato, chi l\'ha invitata riceve i punti e un\'email.','New customers only (no delivered orders). When her first order is delivered, the inviter gets the points and an email.','Vetëm për klientet e reja.'],
@@ -1710,7 +1713,7 @@ async function viewCustomer(main, id){
   if (['admin','vendite'].includes(S.profile.role)) setTimeout(() => custIgCard(cu).then(h => { const el = $('#cust_ig'); if (el) el.innerHTML = h; }).catch(e => console.error(e)), 0);
   main.innerHTML = `<p><a href="#/clienti">← ${t('customers')}</a></p>
   <div class="row spread"><div><h1>${esc(cu.full_name)}</h1><div class="row small muted">${cu.instagram ? `<a href="https://instagram.com/${esc(cu.instagram)}" target="_blank" rel="noopener">@${esc(cu.instagram)}</a>` : ''}${cu.phone ? `<a href="tel:${esc(cu.phone)}">${esc(cu.phone)}</a> · <a href="https://wa.me/${esc(cu.phone.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<span>${esc(ev('country', cu.country))}</span><span>${esc(ev('source', cu.source))}</span>${cu.privacy_consent ? '<span class="pill good">GDPR ✓</span>' : '<span class="pill warn">GDPR —</span>'}</div></div>
-  <div class="row"><button onclick="editCustomer(${id})">${t('edit')}</button><button onclick="proposalNew({customerId:${id}})">✉️ ${t('pr_btn')}</button><button class="primary" onclick="newOrder(${id})">+ ${t('new_order')}</button></div></div>
+  <div class="row">${S.profile.role === 'admin' && !orders.length ? `<button onclick="deleteCustomer(${id})">🗑 ${t('cust_del')}</button>` : ''}<button onclick="editCustomer(${id})">${t('edit')}</button><button onclick="proposalNew({customerId:${id}})">✉️ ${t('pr_btn')}</button><button class="primary" onclick="newOrder(${id})">+ ${t('new_order')}</button></div></div>
   <div class="grid g4" style="margin:12px 0"><div class="card kpi"><div class="v">${orders.length}</div><div class="l">${t('orders')}</div></div><div class="card kpi"><div class="v">${eur(spent)}</div><div class="l">${t('total')}</div></div><div class="card kpi"><div class="v" id="fd_kpi">…</div><div class="l">⭐ ${t('fd_t')}</div></div></div>
   ${cu.notes ? `<div class="card">${esc(cu.notes)}</div>` : ''}
   <div id="cust_ig"></div>
@@ -2532,6 +2535,12 @@ async function restockOpen(id){
     <div class="row" style="justify-content:flex-end;gap:6px;margin-top:12px"><button onclick="this.closest('.modal-bg').remove();proposalNew({restockId:${r.id}})">✉️ ${t('pr_btn')}</button><button onclick="restockSet(${r.id},'chiusa')">${t('rs_close')}</button><button class="primary" onclick="restockSet(${r.id},'contattato')">✓ ${t('rs_done')}</button></div>`);
 }
 // ---- Fidelity: points, vouchers and history on the customer page ----
+async function deleteCustomer(id){
+  if (!confirmBox(t('cust_del_q'))) return;
+  const {error} = await sb.rpc('staff_delete_customer', {p_customer: id});
+  if (error){ const k = ['cust_has_orders','cust_has_points','cust_has_account','cust_has_invites'].find(x => error.message.includes(x)); toast(k ? t(k) : error.message, true); return; }
+  toast(t('cust_deleted')); location.hash = '#/clienti';
+}
 async function fdCard(id){
   const {data: F, error} = await sb.rpc('staff_loyalty', {p_customer: id}); if (error) return;
   const k = $('#fd_kpi'); if (k) k.textContent = `${F.balance} ${t('fd_pts')}`;
