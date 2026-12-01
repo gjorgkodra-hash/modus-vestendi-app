@@ -281,6 +281,10 @@ const T = {
   ce_week:['Spesa e incassi per settimana','Spend and revenue per week','Shpenzime dhe të ardhura në javë'], ce_spend:['Spesa pubblicità','Ad spend','Shpenzimi për reklama'],
   ce_fol_day:['Nuovi follower al giorno','New followers per day','Ndjekës të rinj në ditë'], ce_ad_day:['giorno con pubblicità','day with ads','ditë me reklamë'], ce_noad_day:['giorno senza','day without','ditë pa reklamë'],
   ce_vs:['Con pubblicità e senza','With ads vs without','Me reklamë dhe pa reklamë'], ce_avg_day:['media al giorno','average per day','mesatarja në ditë'],
+  cx_start:['Inizio','Start','Fillimi'], cx_end:['Fine','End','Mbarimi'],
+  cx_daily:['Giorno per giorno','Day by day','Ditë pas dite'], cx_cd:['Campagne per giorno','Campaigns per day','Fushatat për ditë'], cx_roas:['ROAS (incasso/speso)','ROAS (revenue/spend)','ROAS'],
+  cx_cost_dm:['Costo per DM','Cost per DM','Kosto për DM'], cx_cost_fol:['Costo per follower','Cost per follower','Kosto për ndjekës'], cx_impr:['Impressioni','Impressions','Shfaqje'], cx_clicks:['Clic','Clicks','Klikime'], cx_link:['Clic sul link','Link clicks','Klikime linku'],
+  cx_eng:['Interazioni','Engagement','Ndërveprime'], cx_req:['Richieste prodotto','Product requests','Kërkesa'], cx_buyers:['Clienti che hanno comprato','Buyers','Blerës'], cx_period:['Periodo','Period','Periudha'],
   ce_table:['Ogni campagna','Each campaign','Çdo fushatë'], ce_sort:['Ordina per','Sort by','Rendit sipas'], ce_recent:['più recenti','most recent','më të rejat'],
   ce_how:['Come si calcola: una conversazione o un cliente nuovo viene attribuito alla campagna che spendeva di più quel giorno o nei 2 giorni prima. Gli ordini di quel cliente nei 60 giorni dopo il primo contatto contano come incassi della campagna. Se nella scheda del cliente scegli la campagna a mano, vale quella. I follower sono il totale del profilo in quei giorni, divisi tra le campagne attive in base alla spesa (Meta dà i follower solo degli ultimi 30 giorni: da ora in poi si accumulano).','How it is calculated: a new conversation or customer goes to the campaign that spent most that day or in the 2 days before. That customer’s orders in the 60 days after first contact count as the campaign’s revenue. If you pick the campaign by hand on the customer page, that one is used. Followers are the profile total on those days, split between running campaigns by spend (Meta only gives the last 30 days of followers; from now on they add up).','Si llogaritet: një bisedë ose klient i ri i jepet fushatës që shpenzoi më shumë atë ditë ose 2 ditët para. Porositë e atij klienti në 60 ditët pas kontaktit të parë llogariten si të ardhura të fushatës. Nëse në kartelën e klientit zgjedh fushatën me dorë, vlen ajo. Ndjekësit janë totali i profilit në ato ditë, ndarë mes fushatave aktive sipas shpenzimit (Meta jep ndjekësit vetëm për 30 ditët e fundit; nga tani e tutje mblidhen).'],
   ce_next:['Cosa funziona','What works','Çfarë funksionon'], ce_with:['Con','With','Me'],
@@ -3119,7 +3123,7 @@ async function viewCampEff(main){
   const {data, error} = await sb.rpc('campaign_funnel', {p_from: dayShift(isoDay(new Date()), -CER)});
   if (error){ main.innerHTML = `<h1>${t('camp_eff')}</h1><div class="card">${esc(error.message)}</div>`; return; }
   const C = (data.campaigns || []).filter(c => Number(c.spend) > 0), D = data.daily || [];
-  window._ceCamps = C;
+  window._ceCamps = C; window._ceDaily = D;
   const sum = (A, k) => A.reduce((s, r) => s + Number(r[k] || 0), 0);
   const spend = sum(D, 'spend'), rev = sum(C, 'revenue'), conv = sum(C, 'conversations'), cust = sum(C, 'customers'), buyers = sum(C, 'buyers'), orders = sum(C, 'orders'), reqs = sum(C, 'requests');
   const reach = sum(C, 'reach'), nf = sum(C, 'new_followers');
@@ -3143,7 +3147,7 @@ async function viewCampEff(main){
   const best = [...C].filter(c => c.revenue > 0).sort((a, b) => roas(b) - roas(a)).slice(0, 3);
   const bestConv = [...C].filter(c => c.conversations > 0 && Number(c.spend) > 0).sort((a, b) => Number(a.spend) / a.conversations - Number(b.spend) / b.conversations).slice(0, 3);
   const th = 'style="text-align:right;padding:6px 8px;white-space:nowrap"', td = 'style="text-align:right;padding:6px 8px;white-space:nowrap"';
-  main.innerHTML = `<h1>📈 ${t('camp_eff')}</h1><p class="small muted">${t('ce_hint')}${data.data_start ? `<br>ℹ ${t('data_start_note')} <b>${fdate(data.data_start)}</b>` : ''}</p>
+  main.innerHTML = `<div class="row spread"><h1>📈 ${t('camp_eff')}</h1><button onclick="exportCampaignsXlsx(this)">⬇ Excel</button></div><p class="small muted">${t('ce_hint')}${data.data_start ? `<br>ℹ ${t('data_start_note')} <b>${fdate(data.data_start)}</b>` : ''}</p>
   <div class="row" style="gap:6px;margin:8px 0 12px">${[30, 90, 180].map(n => `<button class="small ${CER === n ? 'primary' : ''}" onclick="CER=${n};route()">${n} ${t('days')}</button>`).join('')}</div>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
     ${tile(t('ce_spend'), eur(spend), `${C.length} ${t('campaigns').toLowerCase()}`)}
@@ -3174,6 +3178,31 @@ async function viewCampEff(main){
       <td ${td}>${eur(c.spend)}</td><td ${td}>${c.new_followers != null ? '+' + c.new_followers : '—'}</td><td ${td}>${c.conversations || '·'}</td><td ${td}>${c.customers || '·'}</td><td ${td}>${c.orders || '·'}</td><td ${td}>${c.revenue ? '<b>' + eur(c.revenue) + '</b>' : '·'}</td><td ${td}>${c.revenue ? `<b style="color:${roas(c) >= 3 ? 'var(--good)' : roas(c) >= 1 ? 'var(--warn)' : 'var(--bad)'}">${roas(c).toFixed(1)}×</b>` : '·'}</td></tr>`).join('')}</table></div></div>
   <p class="small muted">ℹ ${t('ce_how')}</p>`;
 }
+// ---- Excel of the campaigns page: one row per campaign, day-by-day totals, and each campaign per day ----
+function exportCampaignsXlsx(btn){ return xBusy(btn, async () => {
+  const C = window._ceCamps || [], D = window._ceDaily || [], from = dayShift(isoDay(new Date()), -CER);
+  const cd = check(await sb.from('campaign_daily').select('day,spend,impressions,reach,clicks,link_clicks,messages,engagement,campaigns(name)').gte('day', from).order('day', {ascending: false}).limit(10000));
+  const book = new XBook(), nm = c => String(c || '').replace(/^Instagram post: /, '');
+  const rows = [...C].sort((a, b) => (b.start_date || '') < (a.start_date || '') ? -1 : 1).map(c => { const sp = Number(c.spend) || 0;
+    return {name: nm(c.name), status: c.status, start: c.start_date, end: c.end_date, days: c.active_days, spend: sp, reach: Number(c.reach) || 0, link: Number(c.link_clicks) || 0, eng: Number(c.engagement) || 0,
+      fol: c.new_followers ?? null, conv: Number(c.conversations) || 0, req: Number(c.requests) || 0, cust: Number(c.customers) || 0, buyers: Number(c.buyers) || 0, orders: Number(c.orders) || 0, rev: Number(c.revenue) || 0,
+      roas: sp ? Math.round(c.revenue / sp * 100) / 100 : null, cdm: c.conversations ? Math.round(sp / c.conversations * 100) / 100 : null, cfol: c.new_followers ? Math.round(sp / c.new_followers * 100) / 100 : null}; });
+  xTable(book, t('campaigns'), [
+    {h: t('campaign'), k: 'name', w: 34}, {h: t('status'), k: 'status', w: 11}, {h: t('cx_start'), k: 'start', t: 'date', w: 12}, {h: t('cx_end'), k: 'end', t: 'date', w: 12}, {h: cap(t('days')), k: 'days', t: 'int', w: 8},
+    {h: t('spent'), k: 'spend', t: 'eur', sum: true}, {h: t('reach'), k: 'reach', t: 'int', sum: true}, {h: t('cx_link'), k: 'link', t: 'int', sum: true}, {h: t('cx_eng'), k: 'eng', t: 'int', sum: true},
+    {h: cap(t('followers')), k: 'fol', t: 'int', sum: true}, {h: 'DM', k: 'conv', t: 'int', sum: true}, {h: t('cx_req'), k: 'req', t: 'int', sum: true}, {h: t('ce_cust'), k: 'cust', t: 'int', sum: true}, {h: t('cx_buyers'), k: 'buyers', t: 'int', sum: true},
+    {h: t('orders'), k: 'orders', t: 'int', sum: true}, {h: t('ce_rev'), k: 'rev', t: 'eur', sum: true}, {h: t('cx_roas'), k: 'roas', w: 12}, {h: t('cx_cost_dm'), k: 'cdm', t: 'eur'}, {h: t('cx_cost_fol'), k: 'cfol', t: 'eur'}],
+    rows, `${t('camp_eff')} · ${t('cx_period')}: ${fdate(from)} – ${fdate(isoDay(new Date()))}`);
+  xTable(book, t('cx_daily'), [
+    {h: t('date'), k: 'd', t: 'date', w: 12}, {h: t('spent'), k: 'spend', t: 'eur', sum: true}, {h: cap(t('followers')), k: 'nf', t: 'int', sum: true}, {h: 'DM', k: 'conv', t: 'int', sum: true}, {h: t('orders'), k: 'orders', t: 'int', sum: true},
+    {h: t('ce_rev'), k: 'rev', t: 'eur', sum: true}, {h: t('ce_rev') + ' (ads)', k: 'rev_ads', t: 'eur', sum: true}],
+    [...D].sort((a, b) => a.d < b.d ? 1 : -1).map(r => ({d: r.d, spend: Number(r.spend) || 0, nf: r.nf ?? null, conv: Number(r.conv) || 0, orders: Number(r.orders) || 0, rev: Number(r.rev) || 0, rev_ads: Number(r.rev_ads) || 0})));
+  xTable(book, t('cx_cd'), [
+    {h: t('date'), k: 'day', t: 'date', w: 12}, {h: t('campaign'), k: 'name', w: 34}, {h: t('spent'), k: 'spend', t: 'eur', sum: true}, {h: t('cx_impr'), k: 'impressions', t: 'int', sum: true}, {h: t('reach'), k: 'reach', t: 'int', sum: true},
+    {h: t('cx_clicks'), k: 'clicks', t: 'int', sum: true}, {h: t('cx_link'), k: 'link_clicks', t: 'int', sum: true}, {h: 'DM', k: 'messages', t: 'int', sum: true}, {h: t('cx_eng'), k: 'engagement', t: 'int', sum: true}],
+    cd.filter(r => Number(r.spend) > 0).map(r => ({...r, name: nm(r.campaigns?.name), spend: Number(r.spend) || 0})));
+  xDownload(book, `campagne-modus-vestendi-${from}_${isoDay(new Date())}.xlsx`);
+}); }
 async function igSync(full){
   toast(t('ig_syncing'));
   try { await igCall({action:'sync', full: !!full}); toast(t('saved')); route(); } catch (e) { toast(e.message, true); }
