@@ -538,7 +538,7 @@ function form({title, fields, values = {}, onSubmit, submitLabel, extra = ''}){
   const html = `<h2>${esc(title)}</h2><form>${fields.map(f => {
     const v = values[f.name] ?? f.value ?? '';
     let input;
-    if (f.type === 'select') input = `<select name="${f.name}" ${f.required ? 'required' : ''}>${f.empty !== false ? '<option value="">—</option>' : ''}${f.options.map(([k, l]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    if (f.type === 'select') input = `${f.options.length > 12 || f.newCustomer ? `<input type="search" class="sel-q" data-for="${f.name}" placeholder="🔍 ${f.newCustomer ? t('cust_search') : t('search')}" autocomplete="off" style="margin-bottom:6px">` : ''}<select name="${f.name}" ${f.required ? 'required' : ''}>${f.empty !== false ? '<option value="">—</option>' : ''}${f.newCustomer ? `<option value="__new">＋ ${t('new_customer')}</option>` : ''}${f.options.map(([k, l]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>${f.newCustomer ? `<div data-newc="${f.name}" style="display:none;margin-top:8px;padding:12px;border:1px dashed var(--line);border-radius:12px"><input name="${f.name}__nn" placeholder="${t('name')} *" style="margin-bottom:6px"><input name="${f.name}__ig" placeholder="Instagram (senza @)" style="margin-bottom:6px"><input name="${f.name}__ph" type="tel" placeholder="${t('phone')}"></div>` : ''}`;
     else if (f.type === 'textarea') input = `<textarea name="${f.name}">${esc(v)}</textarea>`;
     else if (f.type === 'sizes') input = sizesEditor(f.name);
     else if (f.type === 'datalist') input = `<input name="${f.name}" list="dl_${f.name}" value="${esc(v)}" autocomplete="off" placeholder="${esc(f.placeholder || '')}" ${f.required ? 'required' : ''}><datalist id="dl_${f.name}">${f.options.map(o => `<option value="${esc(o)}"></option>`).join('')}</datalist>`;
@@ -551,6 +551,24 @@ function form({title, fields, values = {}, onSubmit, submitLabel, extra = ''}){
   }).join('')}${extra}<div class="row" style="justify-content:flex-end;margin-top:8px"><button type="button" data-x>${t('cancel')}</button><button class="primary" type="submit">${esc(submitLabel || t('save'))}</button></div></form>`;
   const m = modal(html);
   bindColorFields(m);
+  m.querySelectorAll('.sel-q').forEach(q => {
+    const sel = m.querySelector(`select[name="${q.dataset.for}"]`), all = [...sel.options].map(o => [o.value, o.text]);
+    const norm = x => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    q.addEventListener('input', () => {
+      const w = norm(q.value.trim()), cur = sel.value;
+      const keep = all.filter(([v, l]) => !w || v === '' || v === '__new' || norm(l).includes(w));
+      sel.innerHTML = keep.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+      const first = keep.find(([v]) => v !== '' && v !== '__new');
+      sel.value = keep.some(([v]) => v === cur) && !w ? cur : (first ? first[0] : (w && keep.some(([v]) => v === '__new') ? '__new' : ''));
+      sel.dispatchEvent(new Event('change'));
+    });
+  });
+  m.querySelectorAll('[data-newc]').forEach(box => {
+    const sel = m.querySelector(`select[name="${box.dataset.newc}"]`), nn = box.querySelector('input');
+    const sync = () => { const on = sel.value === '__new'; box.style.display = on ? '' : 'none'; nn.required = on; if (on){ const q = m.querySelector(`.sel-q[data-for="${box.dataset.newc}"]`); if (q && q.value && !nn.dataset.touched) nn.value = q.value.trim(); } };
+    nn.addEventListener('input', () => { nn.dataset.touched = 1; });
+    sel.addEventListener('change', sync);
+  });
   m.querySelector('[data-x]').onclick = () => m.remove();
   m.querySelector('form').onsubmit = async e => {
     e.preventDefault();
@@ -566,6 +584,11 @@ function form({title, fields, values = {}, onSubmit, submitLabel, extra = ''}){
       else out[f.name] = el.value === '' ? null : el.value;
     });
     const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+    for (const f of fields) if (f.newCustomer && out[f.name] === '__new'){
+      const g = k => (e.target.elements[f.name + k]?.value || '').trim();
+      try { const c = check(await sb.from('customers').insert({full_name: g('__nn'), instagram: g('__ig').replace(/^@/, '') || null, phone: g('__ph') || null, source: 'instagram_organico'}).select('id').single()); out[f.name] = String(c.id); }
+      catch (err) { console.error(err); btn.disabled = false; return; }
+    }
     try { await onSubmit(out, m); m.remove(); } catch (err) { console.error(err); btn.disabled = false; }
   };
   return m;
@@ -3605,7 +3628,7 @@ async function ordRequest(modelId){
   const m = window._model, cs = await loadCustomersLite();
   const sizes = [...new Set(m.variants.map(v => v.size).filter(Boolean))], colors = [...new Set(m.variants.map(v => v.color).filter(Boolean))];
   form({title:'🛒 ' + t('ord_req'), fields:[
-    {name:'customer_id', label:t('customer'), type:'select', required:true, options:cs.map(c => [c.id, custLabel(c)])},
+    {name:'customer_id', label:t('customer'), type:'select', required:true, newCustomer:true, options:cs.map(c => [c.id, custLabel(c)])},
     {name:'size', label:t('size'), type:'datalist', options:sizes, value: sizes.length === 1 ? sizes[0] : ''},
     {name:'color', label:t('color'), type:'datalist', options:colors, value: colors.length === 1 ? colors[0] : ''},
     {name:'notes', label:t('notes'), type:'textarea'}],
@@ -3684,7 +3707,7 @@ async function ordRequestFor(modelId, customerId){
   const cs = await loadCustomersLite();
   const sizes = [...new Set(m.variants.map(v => v.size).filter(Boolean))], colors = [...new Set(m.variants.map(v => v.color).filter(Boolean))];
   form({title:'🛒 ' + t('ord_req') + ' · ' + m.name, values:{customer_id: customerId || ''}, fields:[
-    {name:'customer_id', label:t('customer'), type:'select', required:true, options:cs.map(c => [c.id, custLabel(c)])},
+    {name:'customer_id', label:t('customer'), type:'select', required:true, newCustomer:true, options:cs.map(c => [c.id, custLabel(c)])},
     {name:'size', label:t('size'), type:'datalist', options:sizes, value: sizes.length === 1 ? sizes[0] : ''},
     {name:'color', label:t('color'), type:'datalist', options:colors, value: colors.length === 1 ? colors[0] : ''},
     {name:'notes', label:t('notes'), type:'textarea'}],
